@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StarChat — Firebase</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #0e1621; color: #e9edf0; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 10px; }
+  .app { width: 420px; max-width: 100%; height: 720px; max-height: 95vh; background: #17212b; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 40px #0008; position: relative; }
+  .screen { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+  .screen.active { display: flex; }
+  .auth { padding: 40px 24px; justify-content: center; gap: 14px; }
+  .auth h1 { font-size: 26px; text-align: center; margin-bottom: 8px; }
+  .auth h1 span { color: #4da3ff; }
+  .auth p { text-align: center; color: #8a9aa8; font-size: 14px; margin-bottom: 10px; }
+  input { background: #232e3c; border: 1px solid #2f3b4a; color: #e9edf0; padding: 12px 14px; border-radius: 10px; font-size: 15px; outline: none; width: 100%; }
+  input:focus { border-color: #4da3ff; }
+  button { background: #4da3ff; color: #fff; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #3d8fe0; }
+  .err { color: #ff6b6b; font-size: 13px; text-align: center; min-height: 18px; }
+  .header { background: #1c2733; padding: 12px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #2f3b4a; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: #4da3ff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .header .info { flex: 1; }
+  .header .name { font-weight: 600; font-size: 15px; }
+  .header .stars { font-size: 13px; color: #ffd54a; }
+  .header .logout { background: none; color: #8a9aa8; padding: 6px; font-size: 13px; width: auto; }
+  .messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 75%; padding: 8px 12px; border-radius: 12px; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
+  .msg.me { align-self: flex-end; background: #4da3ff; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.them { align-self: flex-start; background: #232e3c; border-bottom-left-radius: 4px; }
+  .msg .meta { font-size: 10px; opacity: .7; margin-bottom: 2px; display: block; }
+  .msg.me .meta { text-align: right; }
+  .msg .time { font-size: 10px; opacity: .6; margin-left: 6px; }
+  .msg.gift { background: linear-gradient(135deg, #ffd54a, #ff9500); color: #222; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .msg .gift-emoji { font-size: 26px; }
+  .input-row { padding: 10px; display: flex; gap: 8px; background: #1c2733; border-top: 1px solid #2f3b4a; }
+  .input-row input { flex: 1; }
+  .icon-btn { background: #232e3c; width: 44px; height: 44px; padding: 0; font-size: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .modal-bg { position: absolute; inset: 0; background: #000a; display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  .modal-bg.open { display: flex; }
+  .modal { background: #1c2733; width: 100%; border-radius: 20px 20px 0 0; padding: 20px; }
+  .modal h3 { margin-bottom: 14px; text-align: center; }
+  .gift-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .gift-item { background: #232e3c; border-radius: 12px; padding: 14px 8px; text-align: center; cursor: pointer; }
+  .gift-item:hover { background: #2f3b4a; }
+  .gift-item .em { font-size: 32px; display: block; }
+  .gift-item .price { font-size: 12px; color: #ffd54a; margin-top: 4px; }
+  .modal .close { margin-top: 14px; width: 100%; background: #2f3b4a; }
+  .warn { text-align: center; color: #ff6b6b; font-size: 13px; margin-top: 10px; min-height: 16px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="screen active auth" id="loginScreen">
+    <h1>⭐ Star<span>Chat</span></h1>
+    <p>Firebase-версия. Введи ник и комнату.</p>
+    <input id="loginUser" placeholder="Твой ник (например zmanx)" maxlength="20" />
+    <input id="loginRoom" placeholder="Комната (например friends)" maxlength="30" value="friends" />
+    <div class="err" id="loginErr"></div>
+    <button id="btnLogin">Войти в чат</button>
+  </div>
+
+  <div class="screen" id="chatScreen">
+    <div class="header">
+      <div class="avatar" id="ava">?</div>
+      <div class="info">
+        <div class="name" id="myName">—</div>
+        <div class="stars" id="starsBalance">0 ⭐</div>
+      </div>
+      <button class="logout" id="btnLogout">Выйти</button>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="input-row">
+      <button class="icon-btn" id="btnGift">🎁</button>
+      <input id="msgInput" placeholder="Сообщение..." maxlength="300" />
+      <button class="icon-btn" id="btnSend">➤</button>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="giftModal">
+    <div class="modal">
+      <h3>🎁 Подарки</h3>
+      <div class="gift-grid" id="giftGrid"></div>
+      <div class="warn" id="giftWarn"></div>
+      <button class="close" id="btnCloseGifts">Закрыть</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, push, onChildAdded, serverTimestamp, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// ==========================================
+// ВСТАВЬ СЮДА СВОЙ КОНФИГ ИЗ FIREBASE
+// (Не забудь добавить строку databaseURL!)
+// ==========================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBGh9ecaewL0-bX7kEoI0RwcwSmUDVkKqA",
+  authDomain: "starchat-demo.firebaseapp.com",
+  databaseURL: "https://starchat-demo-default-rtdb.firebaseio.com/",
+  projectId: "starchat-demo",
+  storageBucket: "starchat-demo.firebasestorage.app",
+  messagingSenderId: "473299821091",
+  appId: "1:473299821091:web:077c1bd1aff4559f69c796",
+  measurementId: "G-E0RCHVYQZD"
+};
+// ==========================================
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// ===== Состояние =====
+let state = {
+  user: null,
+  room: null,
+  balance: 0,
+  messages: []
+};
+
+// ===== Элементы =====
+const $ = id => document.getElementById(id);
+const loginScreen = $('loginScreen');
+const chatScreen = $('chatScreen');
+const messagesBox = $('messages');
+
+// ===== Подарки =====
+const GIFTS = [
+  { em: '⭐', name: 'Звезда', price: 50 },
+  { em: '🌹', name: 'Роза', price: 50 },
+  { em: '🍕', name: 'Пицца', price: 50 },
+  { em: '🍺', name: 'Пиво', price: 50 },
+  { em: '💎', name: 'Алмаз', price: 50 },
+  { em: '🐻', name: 'Мишка', price: 50 },
+  { em: '🚀', name: 'Ракета', price: 50 },
+  { em: '👑', name: 'Корона', price: 50 },
+  { em: '💯', name: 'Сотка', price: 50 }
+];
+
+// ===== Вход =====
+$('btnLogin').onclick = () => {
+  const u = $('loginUser').value.trim();
+  const r = $('loginRoom').value.trim();
+  if (u.length < 2) { $('loginErr').textContent = 'Ник минимум 2 символа'; return; }
+  if (r.length < 2) { $('loginErr').textContent = 'Комната минимум 2 символа'; return; }
+  if (!/^[a-zA-Z0-9_]+$/.test(u)) { $('loginErr').textContent = 'Ник: только латиница/цифры/_'; return; }
+
+  state.user = u;
+  state.room = r;
+  state.balance = (u.toLowerCase() === 'zmanx') ? Infinity : 200;
+
+  $('ava').textContent = u.charAt(0).toUpperCase();
+  $('myName').textContent = '@' + u + ' · ' + r;
+  updateBalance();
+
+  loginScreen.classList.remove('active');
+  chatScreen.classList.add('active');
+
+  // Подключаемся к комнате
+  listenRoom(r);
+};
+
+function updateBalance() {
+  $('starsBalance').textContent = (state.balance === Infinity) ? '∞ ⭐ (zmanx)' : state.balance + ' ⭐';
+}
+
+// ===== Слушаем сообщения из Firebase =====
+let unsubscribe = null;
+function listenRoom(room) {
+  if (unsubscribe) unsubscribe();
+
+  // Слушаем только последние 100 сообщений
+  const roomRef = query(ref(db, 'rooms/' + room + '/messages'), limitToLast(100));
+
+  unsubscribe = onChildAdded(roomRef, (snapshot) => {
+    const msg = snapshot.val();
+    if (!msg) return;
+
+    const exists = state.messages.some(m => m._key === snapshot.key);
+    if (exists) return;
+
+    state.messages.push({ ...msg, _key: snapshot.key });
+    renderMessages();
+  });
+}
+
+// ===== Отрисовка =====
+function renderMessages() {
+  messagesBox.innerHTML = '';
+  state.messages.forEach(m => {
+    const div = document.createElement('div');
+    const isMe = m.from === state.user;
+    div.className = 'msg ' + (isMe ? 'me' : 'them');
+
+    if (m.type === 'gift') {
+      div.classList.add('gift');
+      div.innerHTML = `<span class="gift-emoji">${m.emoji || '🎁'}</span><span>${esc(m.text)}</span>`;
+    } else {
+      div.innerHTML = `<span class="meta">${esc(m.from)}</span>${esc(m.text)}<span class="time">${m.time || ''}</span>`;
+    }
+    messagesBox.appendChild(div);
+  });
+  messagesBox.scrollTop = messagesBox.scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ===== Отправка =====
+function sendMsg() {
+  const input = $('msgInput');
+  const text = input.value.trim();
+  if (!text || !state.user || !state.room) return;
+
+  const msg = {
+    text: text,
+    from: state.user,
+    type: 'text',
+    time: now(),
+    ts: serverTimestamp()
+  };
+
+  push(ref(db, 'rooms/' + state.room + '/messages'), msg);
+  input.value = '';
+}
+
+function now() {
+  const d = new Date();
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+
+// ===== Подарки =====
+$('btnGift').onclick = () => {
+  const grid = $('giftGrid');
+  grid.innerHTML = '';
+  GIFTS.forEach((g, i) => {
+    const d = document.createElement('div');
+    d.className = 'gift-item';
+    d.innerHTML = `<span class="em">${g.em}</span><div class="price">${g.price} ⭐</div>`;
+    d.onclick = () => sendGift(i);
+    grid.appendChild(d);
+  });
+  $('giftWarn').textContent = '';
+  $('giftModal').classList.add('open');
+};
+
+$('btnCloseGifts').onclick = () => $('giftModal').classList.remove('open');
+
+function sendGift(i) {
+  const g = GIFTS[i];
+  if (state.balance !== Infinity && state.balance < g.price) {
+    $('giftWarn').textContent = 'Недостаточно звёзд!';
+    return;
+  }
+  if (state.balance !== Infinity) state.balance -= g.price;
+  updateBalance();
+
+  const msg = {
+    text: 'Подарок: ' + g.name,
+    emoji: g.em,
+    from: state.user,
+    type: 'gift',
+    time: now(),
+    ts: serverTimestamp()
+  };
+  push(ref(db, 'rooms/' + state.room + '/messages'), msg);
+
+  $('giftModal').classList.remove('open');
+}
+
+// ===== Выход =====
+$('btnLogout').onclick = () => {
+  if (unsubscribe) unsubscribe();
+  state.user = null;
+  state.room = null;
+  state.messages = [];
+  messagesBox.innerHTML = '';
+  chatScreen.classList.remove('active');
+  loginScreen.classList.add('active');
+  $('loginUser').value = '';
+};
+
+// ===== Отправка по Enter =====
+$('msgInput').onkeydown = (e) => { if (e.key === 'Enter') sendMsg(); };
+$('btnSend').onclick = sendMsg;
+</script>
+</body>
+</html>
